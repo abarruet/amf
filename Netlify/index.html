@@ -555,13 +555,17 @@
             currentFormat = document.getElementById('quiz-format') ? document.getElementById('quiz-format').value : 'qcm';
             
             // On force l'apprentissage pour le bêtisier c'est plus logique, mais on respecte le choix de l'utilisateur s'il veut s'évaluer
-            isLearningMode = document.getElementById('setting-mode') ? document.getElementById('setting-mode').value === 'learning' : false;
+            setMode('learning');
             
             currentQuestionIndex = 0; userAnswers = {}; confirmedAnswers = {}; timeSpentTracker = {};
             timeRemaining = examQuestions.length * 60; isTimerPaused = false;
             
             document.getElementById('resume-section').classList.add('hidden'); screens.upload.classList.add('hidden'); screens.quiz.classList.remove('hidden'); timerDisplay.classList.remove('hidden');
             setupQuizUIForType(); renderQuestion(); startTimer(); saveSession();
+        }
+
+        function startErrorQuiz() {
+            startSuperBetisier();
         }
         function generatePDF() {
             const hist = JSON.parse(localStorage.getItem('amf_historical_errors')) || []; if(hist.length === 0) return;
@@ -578,14 +582,35 @@
         }
 
         // --- RECHERCHE ---
+        function escapeRegExp(string) {
+            return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
         function openSearch() { document.getElementById('search-modal').classList.remove('hidden'); document.getElementById('search-input').focus(); }
         function closeSearch() { document.getElementById('search-modal').classList.add('hidden'); }
         document.getElementById('search-input').addEventListener('input', function(e) {
             const term = e.target.value.toLowerCase().trim(); const container = document.getElementById('search-results');
             if(term.length < 3) { container.innerHTML = '<div class="text-center text-slate-400 mt-12"><i class="fas fa-search text-3xl mb-2 opacity-50"></i><p class="text-sm">Tapez 3 lettres min.</p></div>'; return; }
-            const res = dbQuestions.filter(q => q.question.toLowerCase().includes(term) || q.choices.A.toLowerCase().includes(term) || q.choices.B.toLowerCase().includes(term) || q.choices.C.toLowerCase().includes(term) || q.doc.toLowerCase().includes(term)).slice(0, 40);
+
+            const res = dbQuestions.filter(q => {
+                if (!q.question || q.id === "Id question") return false;
+                const docText = q.doc ? String(q.doc).toLowerCase() : "";
+                const qText = q.question ? String(q.question).toLowerCase() : "";
+                const aText = q.choices && q.choices.A ? String(q.choices.A).toLowerCase() : "";
+                const bText = q.choices && q.choices.B ? String(q.choices.B).toLowerCase() : "";
+                const cText = q.choices && q.choices.C ? String(q.choices.C).toLowerCase() : "";
+
+                return qText.includes(term) || aText.includes(term) || bText.includes(term) || cText.includes(term) || docText.includes(term);
+            }).slice(0, 40);
+
             if(res.length === 0) { container.innerHTML = '<div class="text-center text-slate-400 mt-12"><p class="text-sm">Aucun résultat.</p></div>'; return; }
-            container.innerHTML = res.map(q => `<div class="bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 mb-2 shadow-sm"><div class="text-[10px] font-bold text-slate-400 mb-1.5 uppercase tracking-wide">Chapitre ${q.theme} • Cat. ${q.category}</div><p class="text-sm font-semibold mb-3 leading-snug">${q.question.replace(new RegExp(term, 'gi'), m => `<span class="bg-amber-200 text-amber-900 px-0.5 rounded">${m}</span>`)}</p><div class="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 p-2 rounded-lg border border-emerald-100 dark:border-emerald-800/30"><span class="font-bold">Rép :</span> ${q.choices[q.answer]}</div></div>`).join('');
+
+            container.innerHTML = res.map(q => {
+                const safeTerm = escapeRegExp(term);
+                const qTextSafe = q.question ? String(q.question) : "";
+                const answerTextSafe = (q.choices && q.answer && q.choices[q.answer]) ? String(q.choices[q.answer]) : "";
+
+                return `<div class="bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 mb-2 shadow-sm"><div class="text-[10px] font-bold text-slate-400 mb-1.5 uppercase tracking-wide">Chapitre ${q.theme} • Cat. ${q.category}</div><p class="text-sm font-semibold mb-3 leading-snug">${qTextSafe.replace(new RegExp(safeTerm, 'gi'), m => `<span class="bg-amber-200 text-amber-900 px-0.5 rounded">${m}</span>`)}</p><div class="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 p-2 rounded-lg border border-emerald-100 dark:border-emerald-800/30"><span class="font-bold">Rép :</span> ${answerTextSafe}</div></div>`;
+            }).join('');
         });
 
         // --- DEV MODE (Alt + Maj + D) ---
@@ -634,11 +659,6 @@
             }
         }
         
-        // Listener ajouté de manière sécurisée si l'élément existe
-        const settingModeElem = document.getElementById('setting-mode');
-        if (settingModeElem) {
-            settingModeElem.addEventListener('change', function(e) { setMode(e.target.value); });
-        }
 
         fileInput.addEventListener('change', function(e) {
             const f = e.target.files[0]; if (!f) return; document.getElementById('upload-error').classList.add('hidden'); const r = new FileReader();
